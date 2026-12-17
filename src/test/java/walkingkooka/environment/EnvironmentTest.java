@@ -25,18 +25,23 @@ import walkingkooka.ToStringTesting;
 import walkingkooka.collect.list.Lists;
 import walkingkooka.collect.set.Sets;
 import walkingkooka.convert.Converter;
+import walkingkooka.convert.ConverterException;
 import walkingkooka.convert.Converters;
+import walkingkooka.currency.CurrencyCode;
+import walkingkooka.currency.CurrencyContextTesting;
 import walkingkooka.currency.HasCurrencyTesting;
 import walkingkooka.datetime.DateTimeContextTesting;
 import walkingkooka.environment.convert.EnvironmentConverterContext;
 import walkingkooka.environment.convert.FakeEnvironmentConverterContext;
 import walkingkooka.io.FileExtension;
 import walkingkooka.io.HasFileExtensionTesting;
+import walkingkooka.locale.LocaleLanguageTag;
 import walkingkooka.logging.CanLogs;
 import walkingkooka.logging.LoggingLevel;
 import walkingkooka.net.header.HasContentTypeTesting;
 import walkingkooka.net.header.MediaType;
 import walkingkooka.reflect.PublicClassTesting;
+import walkingkooka.test.ParseStringTesting;
 import walkingkooka.text.BinaryTextContext;
 import walkingkooka.text.BinaryTextContextTesting;
 import walkingkooka.text.CharSequences;
@@ -47,6 +52,7 @@ import walkingkooka.text.printer.Printers;
 import walkingkooka.text.printer.TreePrintableTesting;
 
 import java.time.format.DateTimeFormatter;
+import java.util.Currency;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
@@ -57,8 +63,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 public final class EnvironmentTest implements HashCodeEqualsDefinedTesting2<Environment>,
     BinaryTextContextTesting,
     CanBeEmptyTesting,
+    CurrencyContextTesting,
     EnvironmentLikeTesting,
     PublicClassTesting<Environment>,
+    ParseStringTesting<Environment>,
     DateTimeContextTesting,
     HasContentTypeTesting,
     HasCurrencyTesting,
@@ -1057,6 +1065,448 @@ public final class EnvironmentTest implements HashCodeEqualsDefinedTesting2<Envi
                 "    AUD (java.util.Currency)\n"
         );
     }
+
+    // parse............................................................................................................
+
+    private final static EnvironmentValueName<String> HELLO = EnvironmentValueName.with(
+        "hello",
+        String.class
+    );
+
+    @Test
+    public void testParseStringEmpty() {
+        this.parseStringAndCheck(
+            "",
+            Environment.empty()
+        );
+    }
+
+    @Override
+    public void testParseStringEmptyFails() {
+        throw new UnsupportedOperationException();
+    }
+
+    @Test
+    public void testParseEnvironmentValueNameMissingValueFails() {
+        this.parseStringFails(
+            "currency",
+            "Missing value after name"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentValueWithInvalidValueFails() {
+        this.getMessageAndCheck(
+            assertThrows(
+                ConverterException.class,
+                () -> this.parseString("currency=A")
+            ),
+            "Failed to convert \"A\" (java.lang.String) to java.util.Currency"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentValueWithUnclosedSingleQuoteFails() {
+        this.parseStringFails(
+            "currency=\'AUD",
+            "Missing terminating '''"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentValueWithExtraSingleQuoteFails() {
+        this.parseStringFails(
+            "currency=\'AUD\' \'",
+            "Invalid character '\\'' at 15"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentValueWithUnclosedDoubleQuoteFails() {
+        this.parseStringFails(
+            "currency=\"AUD",
+            "Missing terminating '\"'"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentValueWithExtraDoubleQuoteFails() {
+        this.parseStringFails(
+            "currency=\'AUD\' \'",
+            "Invalid character '\\'' at 15"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentRawString() {
+        this.parseStringAndCheck(
+            "currency=AUD",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentRawStringEmptyValue() {
+        this.parseStringAndCheck(
+            "hello=",
+            Environment.empty()
+                .set(
+                    HELLO,
+                    ""
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentRawStringIncludesUnicode() {
+        this.parseStringAndCheck(
+            "currency=\u0041UD",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentSpaceBeforeName() {
+        this.parseStringAndCheck(
+            " currency=AUD",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentManySpaceBeforeName() {
+        this.parseStringAndCheck(
+            "   currency=AUD",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentSpaceAfterName() {
+        this.parseStringAndCheck(
+            "currency =AUD",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentManySpacesAfterName() {
+        this.parseStringAndCheck(
+            "currency   =AUD",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentManySpacesBeforeAndAfterName() {
+        this.parseStringAndCheck(
+            "   currency   =AUD ",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentUnnecessaryDoubleQuotedValue() {
+        this.parseStringAndCheck(
+            "currency=\"AUD\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentUnnecessaryDoubleQuotedValueThenRawValue() {
+        this.parseStringAndCheck(
+            "currency=\"AUD\"\nhello=world",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                ).set(
+                    HELLO,
+                    "world"
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuotedThenNonSpacesFails() {
+        this.parseStringInvalidCharacterFails(
+            "currency=\"AUD\" !",
+            '!'
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentUnnecessarySingleQuotedValue() {
+        this.parseStringAndCheck(
+            "currency='AUD'",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentUnnecessarySingleQuotedValueThenRawValue() {
+        this.parseStringAndCheck(
+            "currency='AUD'\nhello=world",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                ).set(
+                    HELLO,
+                    "world"
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentSingleQuotedThenNonSpacesFails() {
+        this.parseStringFails(
+            "currency='AUD' !",
+            "Invalid character '!' at 15"
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentSingleQuotedValueIncludesEscapedSingleQuote() {
+        this.parseStringAndCheck(
+            "hello='world\\\'\\\"'",
+            Environment.empty()
+                .set(
+                    HELLO,
+                    "world\'\""
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuoted() {
+        this.parseStringAndCheck(
+            "currency=\"AUD\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuotedWithEscapedEol() {
+        this.parseStringAndCheck(
+            "lineEnding=\"\\n\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.LINE_ENDING,
+                    LINE_ENDING
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuotedWithEscapedDoubleQuote() {
+        this.parseStringAndCheck(
+            "hello=\"world\\\"\"",
+            Environment.empty()
+                .set(
+                    HELLO,
+                    "world\""
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuotedSpaceBefore() {
+        this.parseStringAndCheck(
+            "lineEnding= \"\\n\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.LINE_ENDING,
+                    LINE_ENDING
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuotedManySpaceBefore() {
+        this.parseStringAndCheck(
+            "lineEnding=   \"\\n\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.LINE_ENDING,
+                    LINE_ENDING
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentMultipleEntries() {
+        this.parseStringAndCheck(
+            "currency=AUD\nlocale=en-AU\n",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                ).set(
+                    EnvironmentValueName.LOCALE,
+                    LOCALE
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentMultipleEntriesIncludingEscapings() {
+        this.parseStringAndCheck(
+            "currency=AUD\nlineEnding=\"\\n\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                ).set(
+                    EnvironmentValueName.LINE_ENDING,
+                    LINE_ENDING
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentDoubleQuotedSpaces() {
+        this.parseStringAndCheck(
+            "currency=\"AUD\" \nlineEnding=\"\\n\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                ).set(
+                    EnvironmentValueName.LINE_ENDING,
+                    LINE_ENDING
+                )
+        );
+    }
+
+    @Test
+    public void testParseEnvironmentSingleQuotedSpaces() {
+        this.parseStringAndCheck(
+            "currency='AUD' \nlineEnding=\"\\n\"",
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.CURRENCY,
+                    CURRENCY
+                ).set(
+                    EnvironmentValueName.LINE_ENDING,
+                    LINE_ENDING
+                )
+        );
+    }
+
+    private void parseStringFails(final String text,
+                                  final String expected) {
+        this.getMessageAndCheck(
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> this.parseString(text)
+            ),
+            expected
+        );
+    }
+    
+    @Override
+    public Environment parseString(final String text) {
+        return Environment.parse(
+            text,
+            new FakeEnvironmentConverterContext() {
+
+                @Override
+                public boolean canConvert(final Object value,
+                                          final Class<?> type) {
+                    return this.converter.canConvert(
+                        value,
+                        type,
+                        this
+                    );
+                }
+
+                @Override
+                public <T> Either<T, String> convert(final Object value,
+                                                     final Class<T> target) {
+                    return this.converter.convert(
+                        value,
+                        target,
+                        this
+                    );
+                }
+
+                private final Converter<FakeEnvironmentConverterContext> converter = Converters.collection(
+                    Lists.of(
+                        Converters.textToCurrencyCode(),
+                        Converters.textToCurrency(),
+                        Converters.textToLineEnding(),
+                        Converters.textToLocale(),
+                        Converters.toText()
+                    )
+                );
+
+                @Override
+                public Optional<Currency> currencyForCurrencyCode(final CurrencyCode currencyCode) {
+                    return CURRENCY_CONTEXT.currencyForCurrencyCode(currencyCode);
+                }
+
+                @Override
+                public Optional<Locale> localeForLanguageTag(final LocaleLanguageTag languageTag) {
+                    return LOCALE_CONTEXT.localeForLanguageTag(languageTag);
+                }
+
+                @Override
+                public EnvironmentValueName<?> parseEnvironmentValueName(final String name) {
+                    return EnvironmentValueName.CASE_SENSITIVITY.equals(
+                        HELLO.value(),
+                        name
+                    ) ?
+                        HELLO :
+                        ENVIRONMENT_CONTEXT.parseEnvironmentValueName(
+                            name.toUpperCase()
+                        );
+                }
+            }
+        );
+    }
+
 
     // class............................................................................................................
 
