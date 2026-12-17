@@ -19,10 +19,17 @@ package walkingkooka.environment;
 
 import org.junit.jupiter.api.Test;
 import walkingkooka.CanBeEmptyTesting;
+import walkingkooka.Either;
 import walkingkooka.HashCodeEqualsDefinedTesting2;
 import walkingkooka.ToStringTesting;
+import walkingkooka.collect.list.Lists;
 import walkingkooka.collect.set.Sets;
+import walkingkooka.convert.Converter;
+import walkingkooka.convert.Converters;
 import walkingkooka.currency.HasCurrencyTesting;
+import walkingkooka.datetime.DateTimeContextTesting;
+import walkingkooka.environment.convert.EnvironmentConverterContext;
+import walkingkooka.environment.convert.FakeEnvironmentConverterContext;
 import walkingkooka.io.FileExtension;
 import walkingkooka.io.HasFileExtensionTesting;
 import walkingkooka.logging.CanLogs;
@@ -35,9 +42,12 @@ import walkingkooka.text.BinaryTextContextTesting;
 import walkingkooka.text.CharSequences;
 import walkingkooka.text.HasIndentationTesting;
 import walkingkooka.text.HasLineEndingTesting;
+import walkingkooka.text.LineEnding;
 import walkingkooka.text.printer.Printers;
 import walkingkooka.text.printer.TreePrintableTesting;
 
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
@@ -49,6 +59,7 @@ public final class EnvironmentTest implements HashCodeEqualsDefinedTesting2<Envi
     CanBeEmptyTesting,
     EnvironmentLikeTesting,
     PublicClassTesting<Environment>,
+    DateTimeContextTesting,
     HasContentTypeTesting,
     HasCurrencyTesting,
     HasEnvironmentTesting,
@@ -328,6 +339,129 @@ public final class EnvironmentTest implements HashCodeEqualsDefinedTesting2<Envi
             ),
             this.createObject()
                 .names()
+        );
+    }
+
+    // text.............................................................................................................
+
+    @Test
+    public void testTextWithNullContextFails() {
+        assertThrows(
+            NullPointerException.class,
+            () -> Environment.empty()
+                .text(null)
+        );
+    }
+
+    @Test
+    public void testTextWhenEmpty() {
+        this.textAndCheck(
+            Environment.empty(),
+            ""
+        );
+    }
+
+    @Test
+    public void testTextWhenStringValue() {
+        this.textAndCheck(
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.LOGGING_LEVEL,
+                    LoggingLevel.DEBUG
+                ),
+            "loggingLevel=DEBUG\n"
+        );
+    }
+
+    @Test
+    public void testTextWhenValueRequiresQuoting() {
+        this.textAndCheck(
+            Environment.empty()
+                .set(
+                    EnvironmentValueName.INDENTATION,
+                    INDENTATION
+                ),
+            "indentation=\"  \"\n"
+        );
+    }
+
+    @Test
+    public void testTextWithManyEntries() {
+        this.textAndCheck(
+            ENVIRONMENT_CONTEXT.environment(),
+            "charset=UTF-8\n" +
+                "currency=AUD\n" +
+                "indentation=\"  \"\n" +
+                "lineEnding=\"\\n\"\n" +
+                "locale=en-AU\n" +
+                "loggingLevel=NONE\n" +
+                "now=1999-12-31T12:58:59\n" +
+                "timeOffset=Z\n" +
+                "user=user123@example.com\n"
+        );
+    }
+
+    private void textAndCheck(final Environment environment,
+                              final String expected) {
+        this.textAndCheck(
+            environment,
+            new FakeEnvironmentConverterContext() {
+                @Override
+                public Locale locale() {
+                    return LOCALE;
+                }
+
+                @Override
+                public LineEnding lineEnding() {
+                    return LINE_ENDING;
+                }
+
+                @Override
+                public int twoDigitYear() {
+                    return TWO_DIGIT_YEAR;
+                }
+
+                @Override
+                public boolean canConvert(final Object value,
+                                          final Class<?> type) {
+                    return this.converter.canConvert(
+                        value,
+                        type,
+                        this
+                    );
+                }
+
+                @Override
+                public <T> Either<T, String> convert(final Object value,
+                                                     final Class<T> target) {
+                    return this.converter.convert(
+                        value,
+                        target,
+                        this
+                    );
+                }
+
+                private final Converter<FakeEnvironmentConverterContext> converter = Converters.collection(
+                    Lists.of(
+                        Converters.localTimeToString(
+                            (c) -> DateTimeFormatter.ofPattern("ss:mm:hh")
+                        ),
+                        Converters.localeToString(),
+                        Converters.objectToString()
+                    )
+                );
+            },
+            expected
+        );
+    }
+
+    private void textAndCheck(final Environment environment,
+                              final EnvironmentConverterContext context,
+                              final String expected) {
+        this.checkEquals(
+            expected,
+            environment.text(context),
+            environment::toString
         );
     }
 

@@ -25,6 +25,7 @@ import walkingkooka.UsesToStringBuilder;
 import walkingkooka.collect.map.Maps;
 import walkingkooka.collect.set.Sets;
 import walkingkooka.currency.HasCurrency;
+import walkingkooka.environment.convert.EnvironmentConverterContext;
 import walkingkooka.io.FileExtension;
 import walkingkooka.io.HasFileExtension;
 import walkingkooka.logging.CanLog;
@@ -35,6 +36,7 @@ import walkingkooka.net.email.EmailAddress;
 import walkingkooka.net.header.HasContentType;
 import walkingkooka.net.header.MediaType;
 import walkingkooka.text.BinaryTextContext;
+import walkingkooka.text.CharSequences;
 import walkingkooka.text.HasIndentation;
 import walkingkooka.text.HasLineEnding;
 import walkingkooka.text.Indentation;
@@ -154,6 +156,43 @@ public final class Environment implements BinaryTextContext,
 
     // EnvironmentEnvironmentContext
     final Map<EnvironmentValueName<?>, Object> values;
+
+    /**
+     * Serializes all the values into {@link String}, converting names and values into {@link String}
+     * separated by {@link #SEPARATOR} with each on a new line.
+     */
+    public String text(final EnvironmentConverterContext context) {
+        Objects.requireNonNull(context, "context");
+
+        final StringBuilder b = new StringBuilder();
+        final LineEnding lineEnding = context.lineEnding();
+
+        for (final EnvironmentValueName<?> name : this.names()) {
+            final Object value = this.get(name)
+                .orElse(null);
+
+            // currency=AUD <LineEnding>
+            if (null != value) {
+                b.append(
+                        context.convertOrFail(
+                            name,
+                            String.class
+                        )
+                    ).append(Environment.SEPARATOR)
+                    .append(
+                        CharSequences.quoteIfNecessary(
+                            context.convertOrFail(
+                                value,
+                                String.class
+                            )
+                        )
+                    );
+                b.append(lineEnding);
+            }
+        }
+
+        return b.toString();
+    }
 
     // CanBeEmpty.......................................................................................................
 
