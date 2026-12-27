@@ -148,6 +148,13 @@ public final class EnvironmentExpressionFunctions implements PublicStaticHelper 
     }
 
     /**
+     * {@see EnvironmentExpressionFunctionSetUser}
+     */
+    public static <C extends EnvironmentExpressionEvaluationContext> ExpressionFunction<Void, C> setUser() {
+        return EnvironmentExpressionFunctionSetUser.instance();
+    }
+
+    /**
      * Stop creation
      */
     private EnvironmentExpressionFunctions() {
